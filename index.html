@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rantai Makanan Interaktif - Edukasi</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for the game */
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.5s ease, background-image 0.5s ease;
+            background-repeat: no-repeat;
+            /* Pastikan latar belakang menutupi seluruh layar dan tetap saat discroll */
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+        }
+
+        .drop-target {
+            /* Gaya dasar untuk slot drop */
+            @apply border-4 border-dashed border-gray-300 bg-white/50 p-2 m-1 flex flex-col items-center justify-center rounded-xl min-h-[100px] shadow-inner transition duration-300;
+        }
+
+        .drop-target.hover {
+            /* Gaya saat kursor mengambang di atas slot */
+            @apply border-green-500 bg-green-100/70;
+        }
+
+        .component-card {
+            /* Gaya dasar untuk kartu komponen yang dapat diseret */
+            @apply bg-white border border-gray-200 text-gray-800 p-3 m-1 text-base font-semibold rounded-lg shadow-md cursor-grab active:cursor-grabbing transition duration-150 transform hover:scale-[1.03] flex items-center justify-center space-x-2;
+        }
+        
+        .component-icon {
+            /* Gaya untuk emoji/gambar */
+            @apply text-xl md:text-2xl;
+        }
+
+        .component-card.correct {
+            /* Gaya untuk kartu yang ditempatkan dengan benar */
+            @apply border-green-500 ring-4 ring-green-300 bg-green-50;
+        }
+
+        .component-card.incorrect {
+            /* Gaya untuk kartu yang ditempatkan dengan salah */
+            @apply border-red-500 ring-4 ring-red-300 bg-red-50;
+        }
+
+        .component-card.draggable:hover {
+            @apply shadow-xl;
+        }
+        
+        /* Custom Scrollbar untuk Component Pool */
+        .component-pool {
+            max-height: 250px;
+            overflow-y: auto;
+            /* Memastikan scrollbar rapi */
+            scrollbar-width: thin;
+        }
+
+        /* Responsive Grid for mobile */
+        @media (max-width: 640px) {
+            .chain-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body id="game-body" class="bg-gray-100 p-4 md:p-8">
+
+    <!-- Container utama sekarang memiliki transparansi (bg-white/90) agar gambar latar belakang body terlihat -->
+    <div class="max-w-6xl mx-auto bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl p-6 md:p-10">
+        <h1 class="text-3xl md:text-4xl font-bold text-center mb-6 text-gray-800">Rantai Makanan Interaktif</h1>
+        <p class="text-center mb-8 text-lg text-gray-600">Susunlah rantai makanan yang benar di bawah ini!</p>
+
+        <!-- Pilihan Ekosistem -->
+        <div class="mb-8 p-4 bg-gray-50 rounded-xl shadow-inner">
+            <h2 class="text-xl font-semibold mb-3 text-gray-700">Pilih Ekosistem:</h2>
+            <div class="flex flex-wrap gap-4 justify-center">
+                <button onclick="selectEcosystem('Sawah')" class="ecosystem-btn bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 px-6 rounded-full transition duration-300 shadow-lg">Sawah</button>
+                <button onclick="selectEcosystem('Laut')" class="ecosystem-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full transition duration-300 shadow-lg">Laut</button>
+                <button onclick="selectEcosystem('Hutan')" class="ecosystem-btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-full transition duration-300 shadow-lg">Hutan</button>
+            </div>
+        </div>
+
+        <!-- Area Game - Awalnya tersembunyi -->
+        <div id="game-area" class="hidden">
+            <!-- Slot Rantai Makanan -->
+            <div class="mb-8">
+                <h2 id="ecosystem-title" class="text-2xl font-bold mb-4 text-center text-gray-800">Ekosistem yang Dipilih: -</h2>
+                <div id="chain-container" class="chain-grid grid grid-cols-2 md:grid-cols-6 gap-3 md:gap-4 justify-center">
+                    <!-- Target drop akan dihasilkan secara dinamis di sini -->
+                </div>
+            </div>
+
+            <!-- Kumpulan Komponen Pilihan -->
+            <div class="mb-6 p-4 bg-white border border-gray-200 rounded-xl shadow-lg">
+                <h2 class="text-xl font-semibold mb-3 text-gray-700">Komponen Tersedia (Pilih dan Seret):</h2>
+                <div id="component-pool" class="component-pool flex flex-wrap gap-2 justify-center p-2">
+                    <!-- Kartu yang dapat diseret akan dihasilkan secara dinamis di sini -->
+                </div>
+            </div>
+            
+            <!-- Tombol Kontrol -->
+            <div class="flex flex-col md:flex-row gap-4 justify-center">
+                <button id="check-button" onclick="checkChain()" disabled class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-8 rounded-full transition duration-300 shadow-lg opacity-50 cursor-not-allowed">
+                    Periksa Jawaban
+                </button>
+                <button id="reset-button" onclick="initGame()" disabled class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-full transition duration-300 shadow-lg opacity-50 cursor-not-allowed">
+                    Mulai Ulang Game
+                </button>
+            </div>
+            
+            <!-- Modal Umpan Balik (Feedback) -->
+            <div id="feedback-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 z-50">
+                <div class="bg-white rounded-xl p-8 max-w-lg w-full shadow-2xl transition-all transform scale-100">
+                    <h3 id="feedback-title" class="text-3xl font-bold mb-4 text-center">Hasil Pemeriksaan</h3>
+                    <p id="feedback-message" class="text-lg mb-4 text-center"></p>
+                    <div id="feedback-details" class="bg-gray-100 p-4 rounded-lg text-sm mb-6 hidden">
+                        <h4 class="font-semibold mb-2 text-gray-800">Kunci Jawaban yang Benar:</h4>
+                        <p id="correct-chain-display" class="font-mono text-base text-green-600"></p>
+                    </div>
+                    <p id="score-display" class="text-xl font-bold text-center mb-6 text-indigo-600"></p>
+                    <button onclick="closeModal()" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-3 rounded-full transition duration-300">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Variabel global untuk status permainan
+        let currentEcosystem = '';
+        let correctChain = {}; // Objek berisi rantai makanan yang benar saat ini
+        let droppedComponents = {}; // Objek berisi komponen yang sudah diletakkan di slot
+        let gameConfig = {
+            numProducers: 4,
+            numConsumers: 15, // Total konsumen yang tersedia
+            numDecomposers: 3,
+            maxSlots: 6,
+            // Definisi slot dengan poin sesuai permintaan: 10, 20, 20, 20, 20, 10
+            slots: [
+                { id: 'P', label: 'Produsen (10 Poin)', points: 10, type: 'Produsen' },
+                { id: 'C1', label: 'Konsumen I (20 Poin)', points: 20, type: 'Konsumen' },
+                { id: 'C2', label: 'Konsumen II (20 Poin)', points: 20, type: 'Konsumen' },
+                { id: 'C3', label: 'Konsumen III (20 Poin)', points: 20, type: 'Konsumen' },
+                { id: 'C4', label: 'Konsumen IV (20 Poin)', points: 20, type: 'Konsumen' },
+                { id: 'D', label: 'Dekomposer (10 Poin)', points: 10, type: 'Dekomposer' }
+            ]
+        };
+
+        // Mapping komponen ke Emoji untuk visualisasi
+        const emojiMap = {
+            // Produsen
+            'Padi': '🌾', 'Rumput': '🌿', 'Eceng Gondok': '💧', 'Alga Sawah': '🟢',
+            'Fitoplankton': '🦠', 'Alga': '🟢', 'Rumput Laut': '🥬', 'Mangrove': '🌳',
+            'Pohon Jati': '🌲', 'Semak Belukar': '🌳', 'Rumput Hutan': '🌿', 'Bunga Rafflesia': '🌸',
+
+            // Konsumen
+            'Tikus': '🐁', 'Belalang': '🦗', 'Ular Sawah': '🐍', 'Elang': '🦅', 'Musang': '🦊',
+            'Katak': '🐸', 'Ular Air': '🐍', 'Buaya': '🐊', 'Ulat': '🐛', 'Keong Mas': '🐌',
+            'Burung Pipit': '🐦', 'Ikan Kecil': '🐟', 'Ikan Sedang': '🐠', 'Ikan Tuna': '🍣',
+            'Hiu Putih': '🦈', 'Zooplankton': '🦐', 'Udang Kecil': '🦐', 'Kerang': '🐚',
+            'Kepiting Kecil': '🦀', 'Paus Baleen': '🐋', 'Gurita': '🐙', 'Burung Laut': '🐦‍⬛',
+            'Penyu': '🐢', 'Anjing Laut': '🦭', 'Hiu Kecil': '🦈', 'Paus Pembunuh': '🐳',
+            'Singa Laut': '🦁', 'Rusa': '🦌', 'Kelinci': '🐇', 'Kera': '🐒', 'Tupai': '🐿️',
+            'Badak': '🦏', 'Rubah': '🦊', 'Ular Piton': '🐍', 'Babi Hutan': '🐗', 'Serigala': '🐺',
+            'Harimau': '🐅', 'Jaguar': '🐆', 'Singa': '🦁', 'Beruang': '🐻', 'Gajah': '🐘',
+            'Burung Hantu': '🦉', 'Ular Kobra': '🐍', 'Serigala Air': '🐺',
+
+            // Dekomposer
+            'Jamur': '🍄', 'Bakteri': '🔬', 'Cacing Tanah': '🪱', 'Cacing Laut': '🪱',
+            'Detritus': '🟤', 'Rayap': '🐜',
+        };
+
+        // Data Komponen (dengan variasi yang besar) dan URL Gambar Latar Belakang
+        const componentData = {
+            Sawah: {
+                bg_color: 'bg-yellow-100',
+                bg_image_url: 'https://cdn.rri.co.id/berita/Semarang/o/1732584032977-Foto_Artikel_26_-_Ilustrasi_Sawah_Bertingkat_(Foto_Pixabay,httpspixabay.comidphotossawah-pertanian-tanah-pertanian-7890204)/f762cpxn5sj3smd.jpeg',
+                chains: [
+                    { P: 'Padi', C1: 'Tikus', C2: 'Ular Sawah', C3: 'Elang', C4: 'Musang', D: 'Bakteri' },
+                    { P: 'Rumput', C1: 'Belalang', C2: 'Katak', C3: 'Ular Sawah', C4: 'Elang', D: 'Jamur' },
+                    { P: 'Eceng Gondok', C1: 'Keong Mas', C2: 'Bebek', C3: 'Ular Air', C4: 'Buaya', D: 'Cacing Tanah' },
+                ],
+                pools: {
+                    Produsen: ['Padi', 'Rumput', 'Eceng Gondok', 'Alga Sawah'],
+                    Konsumen: [
+                        'Tikus', 'Belalang', 'Ulat', 'Keong Mas', 'Burung Pipit', 'Ikan Kecil', // C1 (6)
+                        'Katak', 'Ular Sawah', 'Bebek', 'Musang', // C2 (4)
+                        'Elang', 'Ular Kobra', 'Musang', // C3 (3)
+                        'Buaya', 'Harimau', 'Serigala Air' // C4 (3)
+                    ],
+                    Dekomposer: ['Jamur', 'Bakteri', 'Cacing Tanah'],
+                }
+            },
+            Laut: {
+                bg_color: 'bg-blue-100',
+                bg_image_url: 'https://cdn.rri.co.id/berita/Entikong/o/1749360871570-ekosistem_laut/u0vx1twulgrl6wf.jpeg',
+                chains: [
+                    { P: 'Fitoplankton', C1: 'Zooplankton', C2: 'Ikan Kecil', C3: 'Ikan Tuna', C4: 'Hiu Putih', D: 'Bakteri' },
+                    { P: 'Alga', C1: 'Udang Kecil', C2: 'Ikan Sedang', C3: 'Anjing Laut', C4: 'Paus Pembunuh', D: 'Cacing Laut' },
+                    { P: 'Rumput Laut', C1: 'Kerang', C2: 'Gurita', C3: 'Hiu Kecil', C4: 'Singa Laut', D: 'Detritus' },
+                ],
+                pools: {
+                    Produsen: ['Fitoplankton', 'Alga', 'Rumput Laut', 'Mangrove'],
+                    Konsumen: [
+                        'Zooplankton', 'Udang Kecil', 'Kerang', 'Ikan Kecil', 'Kepiting Kecil', 'Paus Baleen', // C1 (6)
+                        'Ikan Sedang', 'Gurita', 'Burung Laut', 'Penyu', // C2 (4)
+                        'Ikan Tuna', 'Anjing Laut', 'Hiu Kecil', // C3 (3)
+                        'Paus Pembunuh', 'Hiu Putih', 'Singa Laut' // C4 (3)
+                    ],
+                    Dekomposer: ['Bakteri', 'Cacing Laut', 'Detritus'],
+                }
+            },
+            Hutan: {
+                bg_color: 'bg-green-100',
+                // URL gambar placeholder/ilustrasi untuk Hutan
+                bg_image_url: 'https://placehold.co/1200x800/1E7145/ffffff?text=HUTAN+TROPIS',
+                chains: [
+                    { P: 'Pohon Jati', C1: 'Rusa', C2: 'Serigala', C3: 'Harimau', C4: 'Beruang', D: 'Jamur' },
+                    { P: 'Semak Belukar', C1: 'Kelinci', C2: 'Rubah', C3: 'Jaguar', C4: 'Singa', D: 'Rayap' },
+                    { P: 'Rumput Hutan', C1: 'Kera', C2: 'Ular Piton', C3: 'Burung Hantu', C4: 'Harimau', D: 'Bakteri' },
+                ],
+                pools: {
+                    Produsen: ['Pohon Jati', 'Semak Belukar', 'Rumput Hutan', 'Bunga Rafflesia'],
+                    Konsumen: [
+                        'Rusa', 'Kelinci', 'Kera', 'Belalang', 'Tupai', 'Badak', // C1 (6)
+                        'Rubah', 'Ular Piton', 'Burung Hantu', 'Babi Hutan', // C2 (4)
+                        'Serigala', 'Harimau', 'Jaguar', // C3 (3)
+                        'Singa', 'Beruang', 'Gajah' // C4 (3)
+                    ],
+                    Dekomposer: ['Jamur', 'Rayap', 'Bakteri'],
+                }
+            }
+        };
+
+        // Utility: Mengambil item acak dari array
+        const getRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+        // Fungsi untuk memilih ekosistem dan memulai inisialisasi game
+        function selectEcosystem(ecosystem) {
+            currentEcosystem = ecosystem;
+            document.getElementById('game-area').classList.remove('hidden');
+            document.getElementById('ecosystem-title').textContent = `Ekosistem yang Dipilih: ${ecosystem}`;
+            
+            // Perbarui warna latar belakang body dengan GAMBAR
+            const body = document.getElementById('game-body');
+            const ecosystemData = componentData[ecosystem];
+
+            // 1. Hapus kelas warna bg- lama
+            body.className = body.className.replace(/bg-[\w-]+/g, ''); 
+            
+            // 2. Tetapkan gambar latar belakang
+            body.style.backgroundImage = `url('${ecosystemData.bg_image_url}')`;
+            
+            // 3. Tetapkan warna latar belakang fallback/layer (optional, tapi baik untuk loading)
+            body.classList.add(ecosystemData.bg_color); 
+            
+            // 4. Reset style latar belakang
+            body.style.backgroundSize = 'cover';
+            body.style.backgroundPosition = 'center';
+            body.style.backgroundAttachment = 'fixed';
+            
+            // Aktifkan tombol kontrol
+            document.getElementById('check-button').disabled = false;
+            document.getElementById('check-button').classList.remove('opacity-50', 'cursor-not-allowed');
+            document.getElementById('reset-button').disabled = false;
+            document.getElementById('reset-button').classList.remove('opacity-50', 'cursor-not-allowed');
+
+            initGame();
+        }
+
+        // Fungsi untuk menginisialisasi permainan baru
+        function initGame() {
+            // Reset status permainan
+            droppedComponents = {};
+
+            // 1. Pilih rantai makanan yang benar secara acak
+            const ecosystemData = componentData[currentEcosystem];
+            correctChain = getRandom(ecosystemData.chains);
+            
+            // 2. Hasilkan Target Drop (Slot Rantai Makanan)
+            const chainContainer = document.getElementById('chain-container');
+            chainContainer.innerHTML = ''; // Hapus slot lama
+            gameConfig.slots.forEach(slot => {
+                const dropTarget = document.createElement('div');
+                dropTarget.id = `drop-target-${slot.id}`;
+                dropTarget.className = 'drop-target';
+                dropTarget.ondragover = (event) => allowDrop(event);
+                dropTarget.ondrop = (event) => drop(event, slot.id);
+                dropTarget.ondragleave = (event) => dragLeave(event);
+                dropTarget.ondragenter = (event) => dragEnter(event);
+                
+                // Tambahkan ikon placeholder ke slot
+                const typeEmoji = (slot.type === 'Produsen') ? '🌱' : (slot.type === 'Dekomposer' ? '🦠' : '🐾');
+                dropTarget.innerHTML = `
+                    <span class="text-sm font-medium text-gray-600">${slot.label}</span>
+                    <div class="mt-1 text-xs text-indigo-500 font-mono">Seret ke sini</div>
+                    <div class="component-icon text-4xl mt-1 opacity-50">${typeEmoji}</div>
+                `;
+
+                chainContainer.appendChild(dropTarget);
+            });
+
+            // 3. Hasilkan Kumpulan Komponen Pilihan (termasuk distraktor)
+            const availableComponents = new Set();
+            const pools = ecosystemData.pools;
+
+            // Tambahkan komponen yang benar (6 item)
+            Object.values(correctChain).forEach(comp => availableComponents.add(comp));
+
+            // Tambahkan distraktor untuk memenuhi permintaan variasi
+            const addDistractors = (pool, count, correctItem) => {
+                let itemsAdded = 0;
+                while (itemsAdded < count) {
+                    const item = getRandom(pool);
+                    // Pastikan item belum ada di availableComponents dan bukan item yang benar (untuk C1-C4)
+                    if (!availableComponents.has(item) && item !== correctItem) {
+                        availableComponents.add(item);
+                        itemsAdded++;
+                    }
+                }
+            };
+
+            // Tambahkan Produsen distraktor (target 4 total)
+            const pDistractors = pools.Produsen.filter(p => p !== correctChain.P);
+            addDistractors(pDistractors, gameConfig.numProducers - 1, correctChain.P);
+            
+            // Tambahkan Konsumen distraktor (target 15 total)
+            const correctConsumers = [correctChain.C1, correctChain.C2, correctChain.C3, correctChain.C4];
+            const consumerPool = pools.Konsumen.filter(c => !correctConsumers.includes(c));
+            addDistractors(consumerPool, gameConfig.numConsumers - 4, null); // 4 konsumen benar + 11 distraktor = 15
+            
+            // Tambahkan Dekomposer distraktor (target 3 total)
+            const dDistractors = pools.Dekomposer.filter(d => d !== correctChain.D);
+            addDistractors(dDistractors, gameConfig.numDecomposers - 1, correctChain.D); // 1 dekomposer benar + 2 distraktor = 3
+
+            // Isi display kumpulan komponen
+            const componentPoolElement = document.getElementById('component-pool');
+            componentPoolElement.innerHTML = '';
+            
+            // Acak komponen sebelum ditampilkan
+            const shuffledComponents = Array.from(availableComponents).sort(() => Math.random() - 0.5);
+
+            shuffledComponents.forEach(name => {
+                const card = document.createElement('div');
+                const emoji = emojiMap[name] || '❓';
+                card.id = `card-${name.replace(/\s/g, '_')}`;
+                card.className = 'component-card draggable';
+                card.draggable = true;
+                card.innerHTML = `<span class="component-icon">${emoji}</span><span>${name}</span>`;
+                card.ondragstart = (event) => drag(event, name);
+                componentPoolElement.appendChild(card);
+            });
+
+            // Pastikan semua slot dan kartu direset visualnya
+            const allCards = document.querySelectorAll('.component-card');
+            allCards.forEach(c => c.classList.remove('correct', 'incorrect'));
+            
+            // Hapus panggilan closeModal() untuk mencegah rekursi tak terbatas.
+            // closeModal(); 
+        }
+
+        // --- Fungsi Drag and Drop ---
+
+        function drag(event, name) {
+            event.dataTransfer.setData("text/plain", name);
+            event.dataTransfer.effectAllowed = "move";
+            // Cek jika kartu sudah ada di slot, pindahkan kembali ke pool
+            const currentSlotId = Object.keys(droppedComponents).find(key => droppedComponents[key] === name);
+            if (currentSlotId) {
+                const oldSlot = document.getElementById(`drop-target-${currentSlotId}`);
+                const oldSlotConfig = gameConfig.slots.find(slot => slot.id === currentSlotId);
+                const typeEmoji = (oldSlotConfig.type === 'Produsen') ? '🌱' : (oldSlotConfig.type === 'Dekomposer' ? '🦠' : '🐾');
+                
+                oldSlot.innerHTML = `
+                    <span class="text-sm font-medium text-gray-600">${oldSlotConfig.label}</span>
+                    <div class="mt-1 text-xs text-indigo-500 font-mono">Seret ke sini</div>
+                    <div class="component-icon text-4xl mt-1 opacity-50">${typeEmoji}</div>
+                `;
+                delete droppedComponents[currentSlotId];
+            }
+        }
+
+        function allowDrop(event) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+        }
+
+        function dragEnter(event) {
+            // Berikan efek hover pada target drop
+            if (event.target.classList.contains('drop-target') || event.target.parentElement.classList.contains('drop-target')) {
+                let target = event.target.classList.contains('drop-target') ? event.target : event.target.parentElement;
+                target.classList.add('hover');
+            }
+        }
+
+        function dragLeave(event) {
+            // Hapus efek hover
+            let target = event.target.classList.contains('drop-target') ? event.target : event.target.parentElement;
+            if(target && target.classList.contains('drop-target')) {
+                target.classList.remove('hover');
+            }
+        }
+
+        function drop(event, slotId) {
+            event.preventDefault();
+            let dropTarget = event.target;
+
+            // Pastikan kita menargetkan div drop-target
+            while (!dropTarget.classList.contains('drop-target')) {
+                dropTarget = dropTarget.parentElement;
+                if (!dropTarget) return;
+            }
+
+            dropTarget.classList.remove('hover');
+
+            const componentName = event.dataTransfer.getData("text/plain");
+            const componentCard = document.getElementById(`card-${componentName.replace(/\s/g, '_')}`);
+            
+            // 1. Jika slot sudah terisi, kembalikan kartu lama ke pool
+            const oldCard = dropTarget.querySelector('.component-card');
+            if (oldCard) {
+                oldCard.classList.add('draggable');
+                oldCard.draggable = true;
+                oldCard.classList.remove('correct', 'incorrect');
+                document.getElementById('component-pool').appendChild(oldCard);
+                delete droppedComponents[slotId];
+            }
+
+            // 2. Tempatkan kartu baru
+            if (componentCard) {
+                const slotConfig = gameConfig.slots.find(slot => slot.id === slotId);
+                // Ganti isi slot hanya dengan label dan kartu baru
+                dropTarget.innerHTML = `<span class="text-sm font-medium text-gray-600">${slotConfig.label}</span>`;
+                componentCard.classList.remove('draggable', 'correct', 'incorrect');
+                componentCard.draggable = false;
+                dropTarget.appendChild(componentCard);
+                droppedComponents[slotId] = componentName;
+            }
+        }
+
+        // --- Fungsi Logika Game ---
+
+        function checkChain() {
+            let score = 0;
+            let isPerfect = true;
+            let feedbackTitle = '';
+            let feedbackMessage = '';
+            let detailsHtml = ''; // Untuk menampilkan skor parsial
+
+            // Cek apakah semua slot terisi
+            if (Object.keys(droppedComponents).length !== gameConfig.maxSlots) {
+                openModal('Peringatan!', 'Mohon lengkapi semua 6 slot (Produsen hingga Dekomposer) sebelum memeriksa.', 'warn');
+                return;
+            }
+
+            // Periksa setiap slot melawan rantai yang benar
+            gameConfig.slots.forEach(slot => {
+                const componentName = droppedComponents[slot.id];
+                const dropTarget = document.getElementById(`drop-target-${slot.id}`);
+                const componentCard = dropTarget.querySelector('.component-card');
+                
+                componentCard.classList.remove('correct', 'incorrect'); // Reset visual
+                
+                const correctComponent = correctChain[slot.id];
+                const correctEmoji = emojiMap[correctComponent] || '❓';
+                const currentEmoji = emojiMap[componentName] || '❓';
+
+                let isSlotCorrect = componentName === correctComponent;
+
+                if (isSlotCorrect) {
+                    score += slot.points;
+                    componentCard.classList.add('correct');
+                    detailsHtml += `<li class="text-green-600">✅ ${slot.label}: ${currentEmoji} ${componentName} **BENAR** (+${slot.points} Poin)</li>`;
+                } else {
+                    isPerfect = false;
+                    componentCard.classList.add('incorrect');
+                    detailsHtml += `<li class="text-red-600">❌ ${slot.label}: ${currentEmoji} ${componentName} **SALAH** (0 Poin) - Seharusnya: ${correctEmoji} ${correctComponent}</li>`;
+                }
+            });
+
+            // Buat umpan balik keseluruhan
+            if (isPerfect) {
+                feedbackTitle = 'SELAMAT! Jawaban TEPAT!';
+                feedbackMessage = 'Rantai makanan yang Anda susun sudah benar dan mendapatkan skor sempurna!';
+                document.getElementById('feedback-details').classList.add('hidden');
+            } else {
+                feedbackTitle = 'Jawaban Anda KURANG TEPAT!';
+                feedbackMessage = 'Berikut adalah detail hasil pemeriksaan:';
+                
+                // Tampilkan kunci jawaban dengan emoji
+                const correctChainDisplay = `${emojiMap[correctChain.P]} ${correctChain.P} → ${emojiMap[correctChain.C1]} ${correctChain.C1} → ${emojiMap[correctChain.C2]} ${correctChain.C2} → ${emojiMap[correctChain.C3]} ${correctChain.C3} → ${emojiMap[correctChain.C4]} ${correctChain.C4} → ${emojiMap[correctChain.D]} ${correctChain.D}`;
+                document.getElementById('correct-chain-display').textContent = correctChainDisplay;
+                document.getElementById('feedback-details').classList.remove('hidden');
+            }
+
+            // Tampilkan rincian skor parsial
+            feedbackMessage += `<div class="mt-4 p-3 bg-gray-50 rounded-lg"><h4 class="font-bold mb-2">Rincian Skor:</h4><ul class="list-none space-y-1 text-left text-sm">${detailsHtml}</ul></div>`;
+
+
+            // Tampilkan total skor
+            const maxScore = gameConfig.slots.reduce((sum, s) => sum + s.points, 0);
+            document.getElementById('score-display').textContent = `Total Poin Anda: ${score}/${maxScore}`;
+
+            openModal(feedbackTitle, feedbackMessage);
+        }
+
+        // --- Fungsi Modal ---
+
+        function openModal(title, message) {
+            document.getElementById('feedback-title').textContent = title;
+            document.getElementById('feedback-message').innerHTML = message;
+            document.getElementById('feedback-modal').classList.remove('hidden');
+            document.getElementById('feedback-modal').classList.add('flex');
+        }
+
+        function closeModal() {
+            document.getElementById('feedback-modal').classList.add('hidden');
+            document.getElementById('feedback-modal').classList.remove('flex');
+            
+            // Hapus panggilan initGame() di sini untuk mencegah RangeError
+            // Pemain harus menekan tombol "Mulai Ulang Game" atau memilih ekosistem baru untuk mereset.
+        }
+
+        // Panggil initGame saat halaman dimuat (untuk inisialisasi awal)
+        document.addEventListener('DOMContentLoaded', () => {
+            // Default background
+            document.getElementById('game-body').classList.add('bg-gray-100');
+        });
+    </script>
+</body>
+</html>
